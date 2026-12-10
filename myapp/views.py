@@ -203,17 +203,32 @@ def location_map(request):
 @staff_required
 def list_pickup(request):
     tab = request.GET.get("tab", "pending")
-    if tab not in ("pending", "picked_up"):
+    if tab not in ("pending", "picked_up", "delivered"):
         tab = "pending"
 
+    date_field = {
+        "pending": "created_at",
+        "picked_up": "picked_up_at",
+        "delivered": "delivered_at",
+    }[tab]
     pickups = Pickup.objects.select_related("location").filter(
         status=tab
-    ).order_by("-created_at")
+    ).annotate(total_items=Sum("items__quantity")).order_by(
+        F(date_field).desc(nulls_last=True), "-created_at"
+    )
 
-    grouped_pickups = _group_pickups_by_date(pickups)
+    paginator = Paginator(pickups, 50)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    grouped_pickups = _group_by_date(
+        page_obj.object_list,
+        date_key=lambda pickup: timezone.localtime(
+            getattr(pickup, date_field) or pickup.created_at
+        ).date(),
+        item_key="pickups",
+    )
 
     return render(request, "locations/list_pickup.html", {
-        "pickups": pickups,
+        "page_obj": page_obj,
         "current_tab": tab,
         "grouped_pickups": grouped_pickups,
     })
@@ -406,9 +421,6 @@ def add_pickup_items(request, pk):
             pickup.invoice_id = last_invoice + 1
             pickup.save(update_fields=["invoice_id"])
             
-        if pickup.status != Pickup.STATUS_PROCESSING:
-            pickup.status = Pickup.STATUS_PROCESSING
-            pickup.save(update_fields=["status"])
         parts = []
         if created:
             parts.append(f"added {created} item{'s' if created != 1 else ''}")

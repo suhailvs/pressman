@@ -5,7 +5,7 @@
 {% block title %}All Pickups{% endblock %}
 
 
-{% block chat_header_title %}All Pickups <span class="count-badge">{{ pickups.count }}</span>{% endblock %}
+{% block chat_header_title %}All Pickups <span class="count-badge">{{ page_obj.paginator.count }}</span>{% endblock %}
 {% block chat_header_actions %}
   {% if request.user.is_staff %}
   <a href="{% url 'daily_dashboard' %}" class="icon-btn" aria-label="Daily dashboard">
@@ -25,6 +25,9 @@
     </li>
     <li class="nav-item">
       <a class="nav-link {% if current_tab == 'picked_up' %}active{% endif %}" href="?tab=picked_up">Picked up</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link {% if current_tab == 'delivered' %}active{% endif %}" href="?tab=delivered">Delivered</a>
     </li>
   </ul>
 
@@ -72,7 +75,13 @@
         <div class="chat-row__top">
           <span class="chat-row__name">{{ pickup.location.name }}</span>
           <span class="chat-row__time">
+            {% if current_tab == 'picked_up' and pickup.picked_up_at %}
+              {{ pickup.picked_up_at|date:"M j, g:i A" }}
+            {% elif current_tab == 'delivered' and pickup.delivered_at %}
+              {{ pickup.delivered_at|date:"M j, g:i A" }}
+            {% else %}
             {{ pickup.created_at|date:"M j, g:i A" }}
+            {% endif %}
           </span>
         </div>
         <div class="chat-row__bottom">
@@ -80,13 +89,17 @@
             {{ pickup.note|default:"No notes added"|truncatechars:34 }}
           </span>
           <div class="chat-row__bottom-right">
+            {% if current_tab == 'picked_up' and pickup.total_items %}
+              <span class="chat-row__item-count">{{ pickup.total_items }} pcs</span>
+            {% endif %}
             <span class="status-badge status-badge--{{ pickup.status }}">{{ pickup.get_status_display }}</span>
           </div>
         </div>
       </div>
 
-      {% if current_tab == 'pending' %}
+      {% if current_tab == 'pending' or current_tab == 'picked_up' %}
       <div class="chat-row__quick-actions">
+        {% if current_tab == 'pending' %}
         <form method="post" action="{% url 'set_pickup_status' pickup.pk 'picked_up' %}" onclick="event.stopPropagation()">
           {% csrf_token %}
           <button type="submit" class="quick-btn quick-btn--picked" aria-label="Mark as picked up" title="Mark as picked up">
@@ -95,6 +108,18 @@
             </svg>
           </button>
         </form>
+        {% else %}
+        <form method="post" action="{% url 'set_pickup_status' pickup.pk 'delivered' %}" onclick="event.stopPropagation()">
+          {% csrf_token %}
+          <button type="submit" class="quick-btn quick-btn--delivered" aria-label="Mark as delivered" title="Mark as delivered">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>
+              <path d="M3 6h18"/>
+              <path d="M16 10a4 4 0 0 1-8 0"/>
+            </svg>
+          </button>
+        </form>
+        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -111,6 +136,22 @@
       </div>
     {% endfor %}
   </main>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="pagination" aria-label="Pickup pages">
+    {% if page_obj.has_previous %}
+      <a href="?tab={{ current_tab }}&page={{ page_obj.previous_page_number }}" class="pagination__btn" aria-label="Previous page">‹</a>
+    {% else %}
+      <span class="pagination__btn pagination__btn--disabled" aria-hidden="true">‹</span>
+    {% endif %}
+    <span class="pagination__label">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a href="?tab={{ current_tab }}&page={{ page_obj.next_page_number }}" class="pagination__btn" aria-label="Next page">›</a>
+    {% else %}
+      <span class="pagination__btn pagination__btn--disabled" aria-hidden="true">›</span>
+    {% endif %}
+  </nav>
+  {% endif %}
 
 {% endblock %}
 
@@ -212,4 +253,8 @@
   .chat-empty{ text-align: center; padding: 60px 24px; color: var(--wa-text-muted); }
   .chat-empty__title{ font-weight: 600; color: var(--wa-text); margin-bottom: 4px; }
   .chat-empty__text{ font-size: 0.9rem; margin: 0; }
+  .pagination{ display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 16px; background: #fff; border-top: 1px solid var(--wa-border); }
+  .pagination__label{ font-size: 0.82rem; color: var(--wa-text-muted); font-weight: 600; }
+  .pagination__btn{ width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--wa-bg); color: var(--wa-green); text-decoration: none; }
+  .pagination__btn--disabled{ color: var(--wa-border); pointer-events: none; }
 {% endblock %}
